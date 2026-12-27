@@ -404,6 +404,7 @@
 use std::sync::{Arc, OnceLock};
 
 use ash::vk;
+use metal2vulkan::device::SpirvVersion;
 use metal2vulkan_runtime as rt;
 
 use crate::core::platform::caps::{DeviceCaps, IdentityCaps, SAMPLE_COUNTS};
@@ -1874,6 +1875,45 @@ fn multi_draw_indirect_enabled() -> bool {
     )
 }
 
+/// The environment variable that overrides the SPIR-V ceiling rule for one run, for an A/B on one
+/// host: `1.3`, `1.4` or `1.5` asks rt for that version at most; `auto` (or unset) takes the rule
+/// ([`driver_ceiling`]).
+const SPIRV_CEILING: &str = "REIMS_VGPU_SPIRV_CEILING";
+
+/// NVIDIA's PCI vendor ID.
+const NVIDIA_VENDOR_ID: u32 = 0x10DE;
+
+/// The SPIR-V version ceiling a device's driver asks for: Windows + NVIDIA GRID on Pascal Data
+/// Center cards ("Tesla P4", "Tesla P6", "Tesla P40", "Tesla P100") corrupts its heap compiling
+/// some SPIR-V 1.5 render pipelines (`nvoglv64.dll`, 0xc0000374 in the graphics-compile thread),
+/// so it asks for 1.3; every other device keeps the device's Vulkan version.
+fn driver_ceiling(windows: bool, vendor_id: u32, name: &str) -> Option<SpirvVersion> {
+    (windows && vendor_id == NVIDIA_VENDOR_ID && name.starts_with("Tesla P"))
+        .then_some(SpirvVersion::V1_3)
+}
+
+/// The ceiling `options.spirv_version_ceiling` takes, with `asked` the [`SPIRV_CEILING`] value.
+pub(crate) fn spirv_ceiling(
+    windows: bool,
+    vendor_id: u32,
+    name: &str,
+    asked: Option<&str>,
+) -> Option<SpirvVersion> {
+    match asked.map(str::trim) {
+        Some("1.3") => Some(SpirvVersion::V1_3),
+        Some("1.4") => Some(SpirvVersion::V1_4),
+        Some("1.5") => Some(SpirvVersion::V1_5),
+        Some("auto") | None => driver_ceiling(windows, vendor_id, name),
+        Some(other) => {
+            log::warn!(
+                target: TARGET,
+                "{SPIRV_CEILING}: {other:?} is not 1.3, 1.4, 1.5 or auto; the device's driver decides"
+            );
+            driver_ceiling(windows, vendor_id, name)
+        }
+    }
+}
+
 /// The options a device on `physical`, one of `instance`'s, is opened with both in the VM's
 /// process ([`open`]) and in a stage's helper (`super::stage::helper_main`), where rt takes the
 /// helper's compile only from a device that enabled what the VM's did (its `StageFill::Enables`
@@ -1890,6 +1930,25 @@ pub(crate) fn shared_options(
     options.multi_draw_indirect = multi_draw_indirect_enabled();
     options.stage_memory_ceiling = crate::os::compile_helper::Limits::of_host().memory;
     let (_, raw) = instance.raw();
+    // SAFETY: the instance listed the device and is alive.
+    let properties = unsafe { raw.get_physical_device_properties(physical.raw()) };
+    let name = (properties.device_name_as_c_str())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let asked = std::env::var(SPIRV_CEILING).ok();
+    options.spirv_version_ceiling = spirv_ceiling(
+        cfg!(target_os = "windows"),
+        properties.vendor_id,
+        &name,
+        asked.as_deref(),
+    );
+    if let Some(version) = options.spirv_version_ceiling {
+        log::info!(
+            target: TARGET,
+            "{name}: SPIR-V modules are emitted for {:#010x} at most",
+            version.as_raw()
+        );
+    }
     // SAFETY: the instance listed the device and is alive.
     let names =
         unsafe { raw.enumerate_device_extension_properties(physical.raw()) }.unwrap_or_default();
