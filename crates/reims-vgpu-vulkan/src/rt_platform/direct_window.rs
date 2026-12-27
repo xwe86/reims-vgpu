@@ -151,11 +151,20 @@ pub enum Route {
     Unread = 4,
 }
 
+/// Whether the host asks for Vulkan's swapchain alone, bypassing the Direct3D window route:
+/// `REIMS_VGPU_WINDOW_ROUTE=vulkan`. A diagnostic for drivers whose D3D window interop faults.
+pub fn forced_vulkan() -> bool {
+    std::env::var_os("REIMS_VGPU_WINDOW_ROUTE").is_some_and(|v| v == "vulkan")
+}
+
 /// The process's [`Route`].
 static ROUTE: AtomicU8 = AtomicU8::new(Route::Unasked as u8);
 
 /// The process's route now.
 pub fn route() -> Route {
+    if forced_vulkan() {
+        return Route::Vulkan;
+    }
     match ROUTE.load(Ordering::Acquire) {
         1 => Route::Asking,
         2 => Route::Vulkan,

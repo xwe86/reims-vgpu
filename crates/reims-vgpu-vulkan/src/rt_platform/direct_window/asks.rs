@@ -159,6 +159,14 @@ fn start(device: &RtObj<RtDevice>) {
 /// Asks, sets the process's route by the answer and logs it; an answer that could not be read is
 /// logged the first time.
 fn answer(device: &RtObj<RtDevice>) {
+    if super::forced_vulkan() {
+        super::set_route(Route::Vulkan);
+        log::info!(
+            target: super::TARGET,
+            "a window's frames go to the screen through Vulkan's swapchain (REIMS_VGPU_WINDOW_ROUTE=vulkan)"
+        );
+        return;
+    }
     static UNREAD: Once = Once::new();
     let began = trace::now();
     let answered = asked(device, began);
