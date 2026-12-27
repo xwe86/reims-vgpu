@@ -55,8 +55,7 @@ on:
       - os/**
       - scripts/install-ctl.sh
       - scripts/install.ps1
-
-permissions:
+  workflow_dispatch:/n/npermissions:
   contents: read
 
 # One run a ref at a time; a new one waits for the one in progress to end.
@@ -118,9 +117,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: linux-x86_64, runner: ubuntu-26.04, shell: bash }
-          - { platform: linux-arm64, runner: ubuntu-26.04-arm, shell: bash }
-          - { platform: macos-arm64, runner: macos-26, shell: bash }
           # In MSYS2's CLANG64, as scripts/install.ps1 runs install-ctl.sh.
           - { platform: windows-x86_64, runner: windows-2025, shell: 'msys2 {0}' }
     defaults:
