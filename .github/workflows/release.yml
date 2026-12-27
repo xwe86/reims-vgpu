@@ -28,6 +28,8 @@ on:
       - os/**
       - scripts/install-ctl.sh
       - scripts/install.ps1
+  # Manual trigger for the fork's P4 SPIR-V test build.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -104,15 +106,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # In Debian 13's container, whose libraries give the archive's programs no symbol that
-          # the systems they run on lack (release.sh's GLIBC_FLOOR). The image is debian:13 by its
-          # digest, the tag's index for both platforms as Docker Hub served it on 2026-12-10, so
-          # that every build runs the same system.
-          - { platform: linux-x86_64, runner: ubuntu-26.04, shell: bash,
-              container: 'debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
-          - { platform: linux-arm64, runner: ubuntu-26.04-arm, shell: bash,
-              container: 'debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2' }
-          - { platform: macos-arm64, runner: macos-26, shell: bash }
+          # Fork build: only the Windows runtime is needed for the P4 SPIR-V A/B, so the Linux
+          # and macOS entries are dropped here to keep the run short.
           # In MSYS2's CLANG64, as scripts/install.ps1 runs install-ctl.sh.
           - { platform: windows-x86_64, runner: windows-2025, shell: 'msys2 {0}' }
     # None on macOS and Windows, whose builds run on the runner itself.
@@ -222,7 +217,8 @@ jobs:
   os:
     name: Reims OS
     needs: version
-    if: needs.version.outputs.build == 'true'
+    # Fork build: Reims OS's ISO and its checks are not needed for the Windows runtime A/B.
+    if: false
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     container:
@@ -362,9 +358,8 @@ jobs:
   publish:
     name: Publish
     needs: [version, build, os, os-check]
-    if: >-
-      ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.publish == 'true'
-      && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    # Fork build: no release is published; the Windows archive artifact is what we take.
+    if: false
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     # The one job that may write: it makes and deletes releases and their tags.
