@@ -55,7 +55,9 @@ on:
       - os/**
       - scripts/install-ctl.sh
       - scripts/install.ps1
-  workflow_dispatch:/n/npermissions:
+  workflow_dispatch:
+
+permissions:
   contents: read
 
 # One run a ref at a time; a new one waits for the one in progress to end.
@@ -202,7 +204,7 @@ jobs:
   os:
     name: Reims OS
     needs: version
-    if: needs.version.outputs.build == 'true'
+    if: false # fork P4 test build
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     container:
@@ -295,9 +297,7 @@ jobs:
   publish:
     name: Publish
     needs: [version, build, os, os-check]
-    if: >-
-      ${{ !cancelled() && needs.version.result == 'success'
-      && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    if: false # fork P4 test build
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     # The one job that may write: it makes and deletes releases and their tags.
